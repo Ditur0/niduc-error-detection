@@ -30,11 +30,14 @@ public class Main {
 
     static void main() {
 
-        // Definiujemy parametry
+        // 1000 probek dla kazdej dlugosci slowa od 1 do 4096 bitow
         ParametrySymulacji parametry = new ParametrySymulacji(
-                10000,
-                128,
-                12345L
+                1000,   // iloscProbek na kazda dlugosc
+                1,      // minDlugoscSlowa
+                4096,   // maxDlugoscSlowa
+                1,      // krokDlugosci (mozna zmienic np 8 albo 16)
+                12345L, // bazaSeed
+                false   // wylaczamy zapis pojedynczych bitow(zeby ten plik nie byl ogromny)
         );
 
         // Rejestracja algorytmow ktore chcemy porownac
@@ -58,18 +61,18 @@ public class Main {
                 new BladWiazkowy(12),
                 new BladWiazkowy(16),
                 new BladWiazkowy(24),
-                new BladLosowyBSC(0.01)
+                new BladLosowyBSC(1e-5) // 10^-5
         );
 
         // Inicjalizacja narzedzi
-        Raport raport = new Raport("wyniki_symulacji.csv");
+        Raport raport = new Raport("wyniki_symulacji.csv", parametry.zapisujSzczegolyBitow);
         SilnikSymulacji silnik = new SilnikSymulacji(parametry, algorytmy, modeleBledow);
 
         silnik.uruchom(raport);
 
         // Odbieranie raportu
-        raport.wyswietlPodsumowanieWTerminalu(parametry);
-        raport.zapiszPodsumowanieDoCsv(parametry, "dane_do_wykresow.csv");
+//        raport.wyswietlPodsumowanieWTerminalu(parametry);
+        raport.zapiszPodsumowanieDoCsv("dane_do_wykresow.csv");
         raport.zamknij();
     }
 }

@@ -8,6 +8,7 @@ import pl.edu.pwr.niduc.core.Blad;
 import pl.edu.pwr.niduc.core.Wynik;
 
 import java.util.List;
+import java.util.stream.IntStream;
 
 /**
  * Wykonawca calej symulacji dla wielu algorytmow i modeli bledow
@@ -16,54 +17,60 @@ public class SilnikSymulacji {
 
     private final ParametrySymulacji parametry;
     private final List<AlgorytmDetekcji> algorytmyDoSprawdzenia;
-    private final GeneratorProbek generatorProbek;
     private final List<ModelBledu> modeleBledow;
 
-    public SilnikSymulacji(ParametrySymulacji parametry, List<AlgorytmDetekcji> algorytmy, List<ModelBledu> modeleBledow) {
+    public SilnikSymulacji(ParametrySymulacji parametry,
+                           List<AlgorytmDetekcji> algorytmy,
+                           List<ModelBledu> modeleBledow) {
         this.parametry = parametry;
         this.algorytmyDoSprawdzenia = algorytmy;
-        this.generatorProbek = new GeneratorProbek(parametry.bazaSeed);
         this.modeleBledow = modeleBledow;
     }
 
     public void uruchom(Raport raport) {
-        System.out.println("Generowanie " + parametry.iloscProbek + " probek bazowych...");
-        List<boolean[]> listaProbek = generatorProbek.generujProbki(parametry.iloscProbek, parametry.dlugoscProbki);
+        System.out.printf("Start symulacji dla dlugosci slowa od %d do %d bitow (krok: %d, probek na dlugosc: %d)...%n",
+                parametry.minDlugoscSlowa, parametry.maxDlugoscSlowa, parametry.krokDlugosci, parametry.iloscProbek);
 
-        System.out.println("Uruchamianie silnika symulacji dla poszczegolnych algorytmów...\n");
+        IntStream.iterate(parametry.minDlugoscSlowa,
+                        dlugosc -> dlugosc <= parametry.maxDlugoscSlowa,
+                        dlugosc -> dlugosc + parametry.krokDlugosci)
+                .parallel()
+                .forEach(dlugosc -> {
+                    // Lokalny generator dla danej dlugosci
+                    GeneratorProbek generator = new GeneratorProbek(parametry.bazaSeed + dlugosc * 100_000L);
+                    List<boolean[]> listaProbek = generator.generujProbki(parametry.iloscProbek, dlugosc);
 
-        for (ModelBledu model : modeleBledow) {
-            System.out.println("=== Model bledu: " + model.getNazwa() + " ===");
+                    for (ModelBledu model : modeleBledow) {
+                        System.out.println("=== Model bledu: " + model.getNazwa() + " ===");
 
-            for (AlgorytmDetekcji algorytm : algorytmyDoSprawdzenia) {
-                System.out.println("  -> Testowanie: " + algorytm.getNazwa());
+                        for (AlgorytmDetekcji algorytm : algorytmyDoSprawdzenia) {
+                            for (int i = 0; i < listaProbek.size(); i++) {
 
-                for (int i = 0; i < listaProbek.size(); i++) {
-                    boolean[] oryginalnaProbka = listaProbek.get(i);
+                                // Kodowanie
+                                Wynik zakodowane = algorytm.koduj(listaProbek.get(i));
 
-                    // Kodowanie
-                    Wynik zakodowane = algorytm.koduj(oryginalnaProbka);
+                                // Kanal transmisyjny (nakladanie bledow z zachowanie seeda)
+                                long seedDlaRamki = parametry.bazaSeed + (dlugosc * 100_000L) + i;
+                                Blad odebrane = model.zaszum(zakodowane, seedDlaRamki);
 
-                    // Kanal transmisyjny (nakladanie bledow z zachowanie seeda)
-                    long seedDlaRamki = parametry.bazaSeed + i;
-                    Blad odebrane = model.zaszum(zakodowane, seedDlaRamki);
+                                // Odbior i weryfikacja
+                                boolean wykrytoBlad = !algorytm.sprawdz(odebrane.getWynikZBledami());
 
-                    // Odbior i weryfikacja
-                    boolean weryfikacja = algorytm.sprawdz(odebrane.getWynikZBledami());
-                    boolean wykrytoBlad = !weryfikacja;
-
-                    // Przekazanie danych do raportu
-                    raport.zarejestrujWynik(
-                            algorytm.getNazwa(),
-                            model.getNazwa(),
-                            i,
-                            odebrane.getIloscBledowNalozonych(),
-                            wykrytoBlad,
-                            zakodowane.getRamkaTransmisyjna(),
-                            odebrane.getWynikZBledami().getRamkaTransmisyjna()
-                    );
-                }
-            }
-        }
+                                // Przekazanie danych do raportu
+                                raport.zarejestrujWynik(
+                                        algorytm.getNazwa(),
+                                        model.getNazwa(),
+                                        dlugosc,
+                                        i,
+                                        odebrane.getIloscBledowNalozonych(),
+                                        wykrytoBlad,
+                                        parametry.zapisujSzczegolyBitow ? zakodowane.getRamkaTransmisyjna() : null,
+                                        parametry.zapisujSzczegolyBitow ? odebrane.getWynikZBledami().getRamkaTransmisyjna() : null
+                                );
+                            }
+                        }
+                    }
+                });
+        System.out.println("Koniec symulacji");
     }
 }

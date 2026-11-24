@@ -47,6 +47,6 @@ public class BladLosowyBSC implements ModelBledu {
 
     @Override
     public String getNazwa() {
-        return String.format("BSC (p=%.4f)", stopaBledu);
+        return "BSC (p=" + stopaBledu + ")";
     }
 }
